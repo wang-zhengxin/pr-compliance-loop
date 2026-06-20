@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "pr-compliance-evidence/v1",
+  "tool": "internal-data-policy",
+  "findings": [
+    {
+      "id": "DATA-42",
+      "severity": "medium",
+      "category": "compliance",
+      "message": "A retention owner is not declared.",
+      "path": "regulated/retention.yaml",
+      "line": 8
+    }
+  ]
+}

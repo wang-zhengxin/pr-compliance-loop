@@ -1,0 +1,64 @@
+name: Merge queue compliance
+
+on:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+jobs:
+  change-risk:
+    # Keep this name identical to the PR check so one ruleset requirement covers both events.
+    name: PR compliance / change risk
+    runs-on: ubuntu-latest
+    steps:
+      # Run trusted evaluator code from the default branch, never from the queue commit.
+      - name: Check out trusted evaluator revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Fetch merge group commit
+        env:
+          MERGE_GROUP_REF: ${{ github.ref }}
+        run: git fetch --no-tags origin "$MERGE_GROUP_REF:refs/remotes/origin/pr-compliance-merge-group" --depth=2
+
+      - name: Build merge group diff
+        run: |
+          merge_group_sha="$(git rev-parse origin/pr-compliance-merge-group)"
+          base_sha="$(git rev-parse "$merge_group_sha^1")"
+          git diff --no-ext-diff --unified=3 "$base_sha" "$merge_group_sha" > "$RUNNER_TEMP/merge-group.diff"
+
+      - name: Validate trusted policy
+        run: node bin/pr-compliance-loop.mjs --config config/default-policy.json --validate-policy
+
+      - name: Evaluate merge group risk
+        id: evaluate
+        run: |
+          node bin/pr-compliance-loop.mjs \
+            --config config/default-policy.json \
+            --diff "$RUNNER_TEMP/merge-group.diff" \
+            --report "$RUNNER_TEMP/merge-group-report.json" \
+            --ledger "$RUNNER_TEMP/merge-group-ledger.jsonl" \
+            --run-id "${{ github.run_id }}-${{ github.run_attempt }}" \
+            --github-output "$GITHUB_OUTPUT" \
+            --format markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload merge group compliance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: merge-group-compliance-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/merge-group.diff
+            ${{ runner.temp }}/merge-group-report.json
+            ${{ runner.temp }}/merge-group-ledger.jsonl
+          if-no-files-found: error
+
+      - name: Enforce blocking level
+        if: steps.evaluate.outputs.blocking == 'true'
+        run: |
+          echo "Merge group risk ${{ steps.evaluate.outputs.risk_level }} requires: ${{ steps.evaluate.outputs.required_gates }}"
+          exit 1

@@ -1,0 +1,9 @@
+diff --git a/src/auth/session.ts b/src/auth/session.ts
+index 1eb4b1d..82a20ef 100644
+--- a/src/auth/session.ts
++++ b/src/auth/session.ts
+@@ -1,4 +1,5 @@
+ export function readSession() {
+   return null;
+ }
++export const API_TOKEN = "example-production-token-not-a-real-secret";

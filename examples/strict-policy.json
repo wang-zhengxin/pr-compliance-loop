@@ -1,0 +1,30 @@
+{
+  "extends": "../config/default-policy.json",
+  "name": "Example strict policy",
+  "version": "1.0.0",
+  "levels": [
+    {
+      "id": "R2",
+      "minScore": 6,
+      "blocking": true,
+      "requiredGates": ["ci", "code-review", "risk-owner-approval"]
+    }
+  ],
+  "rules": [
+    {
+      "id": "large-change",
+      "score": 2
+    },
+    {
+      "id": "ai-labelled-change",
+      "description": "AI-authored changes receive an explicit human review gate.",
+      "score": 3,
+      "when": {
+        "pr": {
+          "labelsAny": ["ai-generated", "ai-assisted"]
+        }
+      },
+      "requiredGates": ["human-review"]
+    }
+  ]
+}

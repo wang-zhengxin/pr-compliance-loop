@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "pr-compliance-review/v1",
+  "reviewer": "isolated-security-reviewer",
+  "packetDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+  "conclusion": "needs-human-review",
+  "findings": [
+    {
+      "id": "review-authz-missing-test",
+      "severity": "high",
+      "category": "test-gap",
+      "message": "The new control path lacks a negative authorization test.",
+      "path": "src/service/feature.js",
+      "line": 4,
+      "evidence": "The changed function has no test update in the supplied diff."
+    }
+  ]
+}

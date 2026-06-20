@@ -1,0 +1,19 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "filesystem",
+  "Results": [
+    {
+      "Target": "infra/production/main.tf",
+      "Misconfigurations": [
+        {
+          "ID": "AVD-AWS-9999",
+          "Severity": "CRITICAL",
+          "Title": "Example critical production misconfiguration",
+          "CauseMetadata": {
+            "StartLine": 12
+          }
+        }
+      ]
+    }
+  ]
+}

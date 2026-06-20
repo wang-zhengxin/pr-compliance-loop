@@ -1,0 +1,228 @@
+{
+  "name": "Default PR change-risk policy",
+  "version": "2026-06-20",
+  "levels": [
+    {
+      "id": "R0",
+      "minScore": 0,
+      "blocking": false,
+      "requiredGates": []
+    },
+    {
+      "id": "R1",
+      "minScore": 4,
+      "blocking": false,
+      "requiredGates": ["ci"]
+    },
+    {
+      "id": "R2",
+      "minScore": 8,
+      "blocking": false,
+      "requiredGates": ["ci", "code-review"]
+    },
+    {
+      "id": "R3",
+      "minScore": 13,
+      "blocking": true,
+      "requiredGates": ["ci", "codeowners", "security-or-architecture-review"]
+    },
+    {
+      "id": "R4",
+      "minScore": 18,
+      "blocking": true,
+      "requiredGates": ["ci", "security-review", "formal-waiver-or-remediation"]
+    }
+  ],
+  "rules": [
+    {
+      "id": "large-change",
+      "description": "Large changes need a wider review surface.",
+      "score": 4,
+      "when": {
+        "thresholds": {
+          "minFilesChanged": 12
+        }
+      }
+    },
+    {
+      "id": "very-large-change",
+      "description": "Very large changes should not rely on an AI-only review.",
+      "score": 6,
+      "when": {
+        "thresholds": {
+          "minLinesChanged": 500
+        }
+      },
+      "requiredGates": ["change-scope-review"]
+    },
+    {
+      "id": "authentication-or-authorization",
+      "description": "Identity, authorization, or session code changed.",
+      "score": 7,
+      "minimumLevel": "R3",
+      "when": {
+        "pathsAny": [
+          "**/auth/**",
+          "**/authorization/**",
+          "**/identity/**",
+          "**/session/**",
+          "**/*auth*.js",
+          "**/*auth*.ts",
+          "**/*auth*.tsx",
+          "**/*auth*.py",
+          "**/*auth*.go",
+          "**/*auth*.java"
+        ]
+      },
+      "requiredGates": ["security-review"]
+    },
+    {
+      "id": "credential-or-secret-pattern",
+      "description": "A credential-like assignment appeared in the diff.",
+      "score": 18,
+      "minimumLevel": "R4",
+      "blocking": true,
+      "when": {
+        "diffRegex": "^[+]\\s*(?:(?:export\\s+)?(?:const|let|var)\\s+)?(?:[A-Z][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY)|password|secret|token)\\s*[:=]\\s*['\\\"][^'\\\"]{8,}"
+      },
+      "requiredGates": ["secret-scan", "security-review"]
+    },
+    {
+      "id": "database-migration",
+      "description": "A schema or database migration changed.",
+      "score": 6,
+      "minimumLevel": "R3",
+      "when": {
+        "pathsAny": [
+          "**/migrations/**",
+          "**/migration/**",
+          "**/db/schema/**",
+          "**/*schema.sql"
+        ]
+      },
+      "requiredGates": ["rollback-plan", "data-owner-review"]
+    },
+    {
+      "id": "production-delivery",
+      "description": "Production deployment or CI workflow changed.",
+      "score": 7,
+      "minimumLevel": "R3",
+      "when": {
+        "pathsAny": [
+          ".github/workflows/**",
+          "**/deploy/**",
+          "**/production/**",
+          "**/terraform/**",
+          "**/*.tf"
+        ]
+      },
+      "requiredGates": ["platform-review"]
+    },
+    {
+      "id": "dependency-manifest",
+      "description": "A dependency manifest or lockfile changed.",
+      "score": 4,
+      "when": {
+        "pathsAny": [
+          "package.json",
+          "package-lock.json",
+          "pnpm-lock.yaml",
+          "yarn.lock",
+          "requirements*.txt",
+          "poetry.lock",
+          "go.mod",
+          "go.sum",
+          "Cargo.lock"
+        ]
+      },
+      "requiredGates": ["dependency-scan"]
+    },
+    {
+      "id": "public-api-contract",
+      "description": "A public API surface changed.",
+      "score": 5,
+      "minimumLevel": "R3",
+      "when": {
+        "pathsAny": [
+          "**/api/**",
+          "**/openapi/**",
+          "**/public/**",
+          "**/*.proto"
+        ]
+      },
+      "requiredGates": ["contract-test", "api-owner-review"]
+    },
+    {
+      "id": "policy-or-gate-change",
+      "description": "The compliance policy or merge gate changed.",
+      "score": 7,
+      "minimumLevel": "R3",
+      "when": {
+        "pathsAny": [
+          ".pr-compliance/**",
+          "config/*policy*.json",
+          ".github/workflows/pr-compliance*.yml",
+          ".github/workflows/pr-compliance*.yaml"
+        ]
+      },
+      "requiredGates": ["compliance-owner-review"]
+    }
+  ],
+  "evidenceRules": [
+    {
+      "id": "critical-scanner-finding",
+      "description": "A scanner reported a critical security finding.",
+      "score": 18,
+      "minimumLevel": "R4",
+      "blocking": true,
+      "when": {
+        "sourcesAny": ["sarif", "trivy"],
+        "severitiesAny": ["critical"],
+        "categoriesAny": ["secret", "vulnerability", "misconfiguration", "sast"],
+        "minFindings": 1
+      },
+      "requiredGates": ["security-review", "scanner-remediation"]
+    },
+    {
+      "id": "high-scanner-finding-in-change",
+      "description": "A scanner reported a high-severity finding in a changed file.",
+      "score": 9,
+      "minimumLevel": "R3",
+      "when": {
+        "sourcesAny": ["sarif", "trivy"],
+        "severitiesAny": ["high"],
+        "categoriesAny": ["secret", "vulnerability", "misconfiguration", "sast"],
+        "changedFilesOnly": true,
+        "minFindings": 1
+      },
+      "requiredGates": ["security-review", "scanner-triage"]
+    },
+    {
+      "id": "independent-reviewer-high-finding",
+      "description": "The independent reviewer raised a high-confidence concern.",
+      "score": 6,
+      "minimumLevel": "R3",
+      "when": {
+        "sourcesAny": ["reviewer"],
+        "severitiesAny": ["high", "critical"],
+        "changedFilesOnly": true,
+        "minFindings": 1
+      },
+      "requiredGates": ["independent-review-follow-up"]
+    }
+  ],
+  "waivers": [
+    {
+      "id": "approved-r3-exception",
+      "description": "A risk owner explicitly accepted this R3 change.",
+      "minimumLevel": "R3",
+      "allowsUpToLevel": "R3",
+      "when": {
+        "pr": {
+          "labelsAll": ["risk-r3-approved"]
+        }
+      },
+      "requiredGates": ["risk-owner-approval"]
+    }
+  ]
+}

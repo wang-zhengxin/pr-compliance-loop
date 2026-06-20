@@ -1,0 +1,97 @@
+name: PR compliance loop
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+jobs:
+  change-risk:
+    name: PR compliance / change risk
+    runs-on: ubuntu-latest
+    steps:
+      # The evaluator and policy come from the base revision, never from untrusted PR code.
+      - name: Check out trusted policy revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 1
+
+      - name: Fetch PR head for diff only
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "pull/$PR_NUMBER/head:pr-compliance-pr-head" --depth=1
+
+      - name: Evaluate change risk
+        id: evaluate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --no-ext-diff --unified=3 "$BASE_SHA" pr-compliance-pr-head > "$RUNNER_TEMP/pr.diff"
+          node bin/pr-compliance-loop.mjs \
+            --config config/default-policy.json \
+            --diff "$RUNNER_TEMP/pr.diff" \
+            --event "$GITHUB_EVENT_PATH" \
+            --report "$RUNNER_TEMP/pr-compliance-report.json" \
+            --review-packet "$RUNNER_TEMP/pr-compliance-review-packet.json" \
+            --ledger "$RUNNER_TEMP/pr-compliance-ledger.jsonl" \
+            --run-id "${{ github.run_id }}-${{ github.run_attempt }}" \
+            --comment "$RUNNER_TEMP/pr-compliance-comment.md" \
+            --github-output "$GITHUB_OUTPUT" \
+            --format markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update PR compliance state
+        uses: actions/github-script@v7
+        env:
+          COMMENT_PATH: ${{ runner.temp }}/pr-compliance-comment.md
+        with:
+          script: |
+            const fs = require("fs");
+            const body = fs.readFileSync(process.env.COMMENT_PATH, "utf8");
+            const marker = "<!-- pr-compliance-loop-state -->";
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 100
+            });
+            const previous = comments.find((comment) =>
+              comment.body?.includes(marker) && comment.user?.login === "github-actions[bot]"
+            );
+            if (previous) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: previous.id,
+                body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body
+              });
+            }
+
+      - name: Upload independent review packet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-compliance-loop-${{ github.event.pull_request.number }}
+          path: |
+            ${{ runner.temp }}/pr-compliance-review-packet.json
+            ${{ runner.temp }}/pr-compliance-report.json
+            ${{ runner.temp }}/pr-compliance-ledger.jsonl
+            ${{ runner.temp }}/pr-compliance-comment.md
+          if-no-files-found: error
+
+      - name: Enforce blocking level
+        if: steps.evaluate.outputs.blocking == 'true'
+        run: |
+          echo "Risk ${{ steps.evaluate.outputs.risk_level }} requires: ${{ steps.evaluate.outputs.required_gates }}"
+          exit 1

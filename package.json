@@ -1,0 +1,21 @@
+{
+  "name": "pr-compliance-loop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Config-driven PR change-risk classification and merge gates.",
+  "type": "module",
+  "bin": {
+    "pr-compliance-loop": "bin/pr-compliance-loop.mjs"
+  },
+  "scripts": {
+    "assess": "node bin/pr-compliance-loop.mjs",
+    "review": "node bin/pr-compliance-review-executor.mjs",
+    "validate-policy": "node bin/pr-compliance-loop.mjs --validate-policy",
+    "test": "node --test",
+    "check": "node --check bin/pr-compliance-loop.mjs && node --check bin/pr-compliance-review-executor.mjs && node --check lib/policy-engine.mjs && node --check lib/evidence.mjs && node --check lib/review-contract.mjs && node --check lib/review-packet.mjs && node --check lib/ledger.mjs && node --check lib/pr-comment.mjs",
+    "demo": "node bin/pr-compliance-loop.mjs --diff examples/sensitive-change.diff --event examples/pull-request-event.json --format markdown"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

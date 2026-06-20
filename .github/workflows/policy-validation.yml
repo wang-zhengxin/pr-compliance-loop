@@ -1,0 +1,39 @@
+name: PR compliance policy validation
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-policy:
+    name: PR compliance / policy validation
+    runs-on: ubuntu-latest
+    steps:
+      # The validator comes from the base revision; the PR policy is data only.
+      - name: Check out trusted validator revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 1
+
+      - name: Fetch policy candidate revision
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "pull/$PR_NUMBER/head:pr-compliance-policy-head" --depth=1
+
+      - name: Validate policy candidates
+        run: |
+          policy_root="$RUNNER_TEMP/pr-compliance-policy-head"
+          git worktree add --detach "$policy_root" pr-compliance-policy-head
+          test -f "$policy_root/config/default-policy.json"
+          node bin/pr-compliance-loop.mjs \
+            --config "$policy_root/config/default-policy.json" \
+            --validate-policy
+          if [ -f "$policy_root/.pr-compliance/policy.json" ]; then
+            node bin/pr-compliance-loop.mjs \
+              --config "$policy_root/.pr-compliance/policy.json" \
+              --validate-policy
+          fi

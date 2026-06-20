@@ -1,0 +1,13 @@
+{
+  "pull_request": {
+    "number": 42,
+    "title": "Rotate production integration token",
+    "draft": false,
+    "author_association": "MEMBER",
+    "labels": [
+      {
+        "name": "ai-generated"
+      }
+    ]
+  }
+}
