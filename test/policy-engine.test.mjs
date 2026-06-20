@@ -35,6 +35,17 @@ test("policy validation rejects duplicate levels and invalid waiver ranges befor
     waivers: [{ id: "bad", minimumLevel: "R3", allowsUpToLevel: "R0" }]
   };
   assert.throws(() => validatePolicy(impossibleWaiver), /minimumLevel above/);
+
+  const invalidBaselineState = {
+    levels: [{ id: "R0", minScore: 0 }],
+    rules: [],
+    evidenceRules: [{
+      id: "invalid-baseline-state",
+      score: 1,
+      when: { baselineStatesAny: ["ignored"] }
+    }]
+  };
+  assert.throws(() => validatePolicy(invalidBaselineState), /only supports new and known/);
 });
 
 test("diff analysis returns stable change facts", () => {

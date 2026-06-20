@@ -192,6 +192,7 @@
         "sourcesAny": ["sarif", "trivy"],
         "severitiesAny": ["high"],
         "categoriesAny": ["secret", "vulnerability", "misconfiguration", "sast"],
+        "baselineStatesAny": ["new"],
         "changedFilesOnly": true,
         "minFindings": 1
       },

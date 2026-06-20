@@ -20,6 +20,16 @@
 `path` 应为仓库相对路径。系统通过它判断发现是否与本次 PR 有关；没有路径的 finding
 可以被一般规则匹配，但永远不会命中 `changedFilesOnly: true` 的规则。
 
+## 受信任证据基线
+
+通过 `--evidence-baseline` 传入一个或多个来自受信任 base revision 的扫描产物；格式与当前
+证据相同。系统会按精确标准化指纹匹配：来源、工具、规则 ID、路径、行号和消息。每个当前
+finding 都会在报告中获得 `baselineState: "new" | "known"`，该字段不需要由扫描器提供。
+
+只有在基线由受信任编排从不可变制品或受控存储读取时，才应在证据规则中使用
+`baselineStatesAny: ["new"]`。不得使用 PR 生成或选择的基线。基线中存在但当前没有报告的
+发现只记作 `notReportedFindings`，不能视为已经完成修复。
+
 ## 通用扫描器格式
 
 没有 SARIF 或 Trivy 输出的内部扫描器可使用如下格式：

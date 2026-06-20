@@ -21,6 +21,20 @@ The risk engine consumes normalized findings with this shape:
 finding in the PR from pre-existing repository debt. A path-less finding can
 still match a rule, but never a rule with `changedFilesOnly: true`.
 
+## Trusted evidence baseline
+
+Pass one or more trusted base-revision scanner outputs with
+`--evidence-baseline`. They use the same supported formats as current evidence.
+The engine matches the exact normalized fingerprint: source, tool, rule id,
+path, line, and message. It adds `baselineState: "new" | "known"` to every
+current finding in the report; `baselineState` is not a field producers need to
+supply.
+
+Use `baselineStatesAny: ["new"]` in an evidence rule only when the baseline is
+retrieved by trusted orchestration from an immutable artifact or controlled
+store. Do not use an artifact created or chosen by the PR. An absent current
+finding is reported as `notReportedFindings`, not as a verified remediation.
+
 ## Generic evidence
 
 Use this format for scanners without SARIF or Trivy output:

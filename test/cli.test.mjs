@@ -70,6 +70,28 @@ test("CLI ingests scanner evidence and emits an independent review packet", () =
   assert.equal(packet.requiredVerdict.schemaVersion, "pr-compliance-review/v1");
 });
 
+test("CLI classifies evidence against a trusted baseline and exposes the result", () => {
+  const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "pr-compliance-loop-"));
+  const outputPath = path.join(temporaryDirectory, "github-output");
+  const result = spawnSync(node, [
+    cli,
+    "--diff", path.join(root, "examples/ordinary-change.diff"),
+    "--evidence", path.join(root, "examples/codeql.sarif.json"),
+    "--evidence-baseline", path.join(root, "examples/codeql.sarif.json"),
+    "--github-output", outputPath
+  ], { encoding: "utf8" });
+
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.risk.level, "R0");
+  assert.equal(report.evidence.baseline.applied, true);
+  assert.equal(report.evidence.baseline.matchedFindings, 1);
+  assert.equal(report.evidence.baseline.newFindings, 0);
+  const output = fs.readFileSync(outputPath, "utf8");
+  assert.match(output, /new_evidence_findings=0/);
+  assert.match(output, /known_evidence_findings=1/);
+});
+
 test("CLI rejects an unbound independent reviewer verdict", () => {
   const result = spawnSync(node, [
     cli,

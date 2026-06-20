@@ -72,18 +72,45 @@ test("a high-severity scanner finding in the changed file raises the risk to R3"
   assert.equal(report.triggeredEvidenceRules[0].matchedFindings[0].ruleId, "js/example-security-query");
 });
 
+test("an exact trusted baseline keeps known findings visible without treating them as new", () => {
+  const evidence = loadExamples("codeql.sarif.json");
+  const report = evaluatePolicy({
+    policy,
+    diff: ordinaryDiff,
+    evidence,
+    baselineEvidence: evidence,
+    baselineProvided: true
+  });
+
+  assert.equal(report.risk.level, "R0");
+  assert.equal(report.triggeredEvidenceRules.length, 0);
+  assert.deepEqual(report.evidence.baseline, {
+    applied: true,
+    totalFindings: 1,
+    fingerprintDigest: report.evidence.baseline.fingerprintDigest,
+    matchedFindings: 1,
+    newFindings: 0,
+    notReportedFindings: 0
+  });
+  assert.match(report.evidence.baseline.fingerprintDigest, /^[a-f0-9]{64}$/);
+  assert.equal(report.evidence.findings[0].baselineState, "known");
+});
+
 test("a critical scanner finding remains a hard block even with an R3 exception label", () => {
   const report = evaluatePolicy({
     policy,
     diff: ordinaryDiff,
     event: { pull_request: { labels: [{ name: "risk-r3-approved" }] } },
-    evidence: loadExamples("critical-trivy.json")
+    evidence: loadExamples("critical-trivy.json"),
+    baselineEvidence: loadExamples("critical-trivy.json"),
+    baselineProvided: true
   });
 
   assert.equal(report.risk.level, "R4");
   assert.equal(report.risk.waiver, null);
   assert.equal(report.risk.blocking, true);
   assert.equal(report.triggeredEvidenceRules[0].id, "critical-scanner-finding");
+  assert.equal(report.evidence.findings[0].baselineState, "known");
 });
 
 test("an independent reviewer verdict can add risk but cannot lower a deterministic decision", () => {

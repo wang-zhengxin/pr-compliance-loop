@@ -63,8 +63,8 @@ npm run assess -- \
   --artifacts-dir .pr-compliance/runs/run-123
 ```
 
-只有需要时才加 `--event`、`--evidence` 或 `--config`。GitHub Actions 工作流已自动提供这些
-路径和参数。
+只有需要时才加 `--event`、`--evidence`、`--evidence-baseline` 或 `--config`。GitHub Actions
+工作流已自动提供这些路径和参数。
 
 ## 推荐运行流程
 
@@ -78,6 +78,7 @@ node bin/pr-compliance-loop.mjs \
   --event /tmp/pull-request-event.json \
   --evidence /tmp/codeql.sarif \
   --evidence /tmp/trivy.json \
+  --evidence-baseline /trusted-artifacts/main-codeql.sarif \
   --review-packet /tmp/review-packet.json \
   --report /tmp/initial-report.json
 
@@ -185,6 +186,7 @@ R3 豁免不会把 R3 改为低风险，只会解除等级门禁。命中规则�
         "sourcesAny": ["sarif"],
         "toolsAny": ["CodeQL"],
         "severitiesAny": ["high"],
+        "baselineStatesAny": ["new"],
         "changedFilesOnly": true
       },
       "requiredGates": ["security-review", "scanner-triage"]
@@ -197,7 +199,7 @@ R3 豁免不会把 R3 改为低风险，只会解除等级门禁。命中规则�
 
 - diff 规则：`pathsAny`、`pathsAll`、`pathRegex`、`diffRegex`、`thresholds`、`pr`。
 - 证据规则：`sourcesAny`、`toolsAny`、`severitiesAny`、`categoriesAny`、`ruleIdsAny`、
-  `pathsAny`、`changedFilesOnly`、`minFindings`、`maxFindings`。
+  `pathsAny`、`changedFilesOnly`、`minFindings`、`maxFindings`、`baselineStatesAny`。
 
 系统也会识别纯重命名、复制和二进制 diff 的路径。因此，重命名工作流或策略文件同样会
 命中对应风险规则，不能通过没有文本 hunk 的 diff 绕过门禁。
@@ -211,8 +213,20 @@ R3 豁免不会把 R3 改为低风险，只会解除等级门禁。命中规则�
 - `pr-compliance-evidence/v1`：内部扫描器使用的通用格式。
 
 详细字段定义见 [证据契约](docs/evidence-contract.zh-CN.md)。扫描结果必须来自受信任的
-编排环境或不可变制品通道；不要把 PR 自己生成的“无发现”文件当作通过依据。此系统是
-单调的：缺失或无效证据不会降低 diff 已判定的风险，合法证据只能升级风险。
+编排环境或不可变制品通道；不要把 PR 自己生成的“无发现”文件当作通过依据。diff 风险判级是
+单调的：缺失或无效证据不会降低 diff 已判定的风险。当前证据只会增加风险，除非受信任基线和
+显式的 `baselineStatesAny` 策略条件将其标记为已知。
+
+### 证据基线
+
+`--evidence-baseline` 应传入受信任 base revision 的扫描产物，不能使用 PR 提供的文件。
+系统按精确标准化指纹（来源、工具、规则、路径、行号、消息）匹配，因此位置或消息变化会
+保守地被视为 `new`。报告、审查包、PR 评论和台账均会记录基线摘要、新/已知数量和指纹摘要。
+
+基线不是豁免。它只影响策略中显式声明 `baselineStatesAny` 的证据规则。默认的高危改动文件
+规则只匹配 `new`，从而让历史债务保持可见但不反复阻断无关改动；关键风险规则和所有 diff
+规则仍按原样执行。基线中存在而当前扫描未报告的发现仅计为 `notReportedFindings`，不表示问题
+已经修复。
 
 审查执行器不绑定任何模型供应商。它通过 stdin 传递一份审查包，并要求适配器只在 stdout
 返回一份 `pr-compliance-review/v1` JSON。示例适配器只演示契约，不能用于生产。

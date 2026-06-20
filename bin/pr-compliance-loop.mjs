@@ -19,6 +19,7 @@ const knownArgumentNames = new Set([
   "validate-policy",
   "diff",
   "evidence",
+  "evidence-baseline",
   "review-verdict",
   "verify-review-packet",
   "review-packet",
@@ -41,6 +42,7 @@ Options:
   --validate-policy       Validate policy only; no diff required
   --diff <file>           Unified diff to assess; use - for stdin
   --evidence <file>       SARIF, Trivy, or pr-compliance evidence JSON (repeatable)
+  --evidence-baseline <file>  Trusted base-revision evidence for new/known classification (repeatable)
   --review-verdict <file> Independent reviewer verdict JSON (repeatable)
   --verify-review-packet <file>  Require verdicts to match this review packet
   --review-packet <file>  Write a bounded review packet for an independent evaluator
@@ -58,7 +60,7 @@ Options:
 
 function parseArguments(argv) {
   const argumentsByName = {};
-  const repeatableNames = new Set(["evidence", "review-verdict"]);
+  const repeatableNames = new Set(["evidence", "evidence-baseline", "review-verdict"]);
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (!argument.startsWith("--")) {
@@ -159,6 +161,10 @@ function writeGitHubOutputs(outputPath, report) {
     `risk_score=${report.risk.score}`,
     `evidence_findings=${report.evidence.totalFindings}`,
     `changed_file_evidence_findings=${report.evidence.changedFileFindings}`,
+    `new_evidence_findings=${report.evidence.baseline.newFindings}`,
+    `known_evidence_findings=${report.evidence.baseline.matchedFindings}`,
+    `evidence_baseline_applied=${report.evidence.baseline.applied}`,
+    `evidence_baseline_digest=${report.evidence.baseline.fingerprintDigest ?? ""}`,
     `independent_reviews=${report.reviews.length}`,
     `verified_independent_reviews=${report.reviews.filter((review) => review.verified).length}`,
     `base_blocking=${report.risk.baseBlocking}`,
@@ -198,6 +204,8 @@ try {
   }
   const evidencePaths = [...(args.evidence ?? []), ...reviewVerdictPaths];
   const evidenceBundle = loadEvidenceBundle(evidencePaths, (filePath) => fs.readFileSync(filePath, "utf8"));
+  const baselinePaths = args["evidence-baseline"] ?? [];
+  const baselineEvidence = loadEvidenceBundle(baselinePaths, (filePath) => fs.readFileSync(filePath, "utf8")).findings;
   let reviewVerdicts = evidenceBundle.reviewVerdicts.map((verdict) => ({ ...verdict, verified: false }));
   if (args["verify-review-packet"]) {
     if (reviewVerdictPaths.length === 0 || reviewVerdicts.length === 0) {
@@ -215,6 +223,8 @@ try {
     diff,
     event,
     evidence: evidenceBundle.findings,
+    baselineEvidence,
+    baselineProvided: baselinePaths.length > 0,
     reviewVerdicts
   });
 

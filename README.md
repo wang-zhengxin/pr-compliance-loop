@@ -67,8 +67,9 @@ npm run assess -- \
   --artifacts-dir .pr-compliance/runs/run-123
 ```
 
-Add `--event`, `--evidence`, or `--config` only when needed. GitHub Actions
-already supplies these paths and values through its workflow.
+Add `--event`, `--evidence`, `--evidence-baseline`, or `--config` only when
+needed. GitHub Actions already supplies these paths and values through its
+workflow.
 
 ## Recommended operating sequence
 
@@ -82,6 +83,7 @@ node bin/pr-compliance-loop.mjs \
   --event /tmp/pull-request-event.json \
   --evidence /tmp/codeql.sarif \
   --evidence /tmp/trivy.json \
+  --evidence-baseline /trusted-artifacts/main-codeql.sarif \
   --review-packet /tmp/review-packet.json \
   --report /tmp/initial-report.json
 
@@ -241,13 +243,30 @@ ledger by themselves.
 Do not make a scanner artifact from untrusted PR code the sole source of a
 passing decision. Keep CodeQL/Semgrep/Trivy jobs as separate required checks,
 and feed their results into this loop from a trusted orchestrator or immutable
-artifact channel. The loop is monotonic: omitted or malformed evidence never
-reduces the risk found from the diff; valid evidence only increases it. The
-included `pull_request_target` workflow does not execute PR code.
+artifact channel. Diff risk is monotonic: omitted or malformed evidence never
+reduces the risk found from the diff. Current evidence only adds risk unless a
+trusted baseline and an explicit `baselineStatesAny` policy condition classify
+it as known. The included `pull_request_target` workflow does not execute PR
+code.
+
+### Evidence baselines
+
+Use `--evidence-baseline` for a scan produced from the trusted base revision,
+not a file supplied by the PR. Findings are matched by their exact normalized
+fingerprint (source, tool, rule, path, line, and message); this deliberately
+errs toward calling changed or moved findings `new`. The report, review packet,
+PR comment, and ledger record the baseline digest and new/known counts.
+
+The baseline is not a waiver. It only affects rules that explicitly select a
+state with `baselineStatesAny`. The default high-severity changed-file rule is
+limited to `new` findings to keep legacy debt visible without repeatedly
+blocking unrelated work. Critical rules and every diff rule still apply unless
+their policy says otherwise. A baseline finding absent from the current scan is
+reported as `notReportedFindings`; it is not proof that the issue was fixed.
 
 ## Customize risk
 
-The policy is JSON and has two first-class customization points:
+The policy is JSON and has three first-class customization points:
 
 - `levels`: score bands, required gates, and whether that band blocks a merge.
 - `rules`: positive risk signals based on paths, diff patterns, change size, or
@@ -289,8 +308,10 @@ same `id` are merged with the default rule; new ids add new controls.
 ### Evidence rules
 
 An evidence rule applies once when its finding filter reaches `minFindings`.
-Use `changedFilesOnly` for new findings in the PR, and reserve a rule without
-that flag for critical repository-wide findings.
+Use `changedFilesOnly` for findings in the PR's files, and add
+`baselineStatesAny: ["new"]` when a trusted baseline should distinguish newly
+introduced scanner evidence from known debt. Reserve a rule without that flag
+for critical repository-wide findings.
 
 ```json
 {
@@ -316,6 +337,7 @@ that flag for critical repository-wide findings.
         "sourcesAny": ["sarif"],
         "toolsAny": ["CodeQL"],
         "severitiesAny": ["high"],
+        "baselineStatesAny": ["new"],
         "changedFilesOnly": true
       },
       "requiredGates": ["security-review", "scanner-triage"]
@@ -326,7 +348,7 @@ that flag for critical repository-wide findings.
 
 Supported evidence filters are `sourcesAny`, `toolsAny`, `severitiesAny`,
 `categoriesAny`, `ruleIdsAny`, `pathsAny`, `changedFilesOnly`, `minFindings`,
-and `maxFindings`.
+`maxFindings`, and `baselineStatesAny` (`new` or `known`).
 
 ### Explicit waivers
 
